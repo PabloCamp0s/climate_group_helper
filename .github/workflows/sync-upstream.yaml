@@ -1,0 +1,134 @@
+# Fusiona cada versión oficial con los cambios del fork (rama `home`), la prueba y
+# publica la versión <oficial>.1, que Home Assistant ofrece como actualización.
+name: Sincronizar con upstream
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Solo probar: no sube ni publica nada"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: bjrnptrsn/climate_group_helper
+  DRY_RUN: ${{ inputs.dry_run || false }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: home
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GitHub desactiva los workflows programados tras 60 días sin actividad.
+      - name: Mantener activo el workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/sync-upstream.yaml/enable"
+
+      - name: Resolver versión oficial
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R "$UPSTREAM" --json tagName -q .tagName)
+          [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versión no reconocida: $tag"; exit 1; }
+          published=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName')
+          skip=false
+          if grep -qE "^${tag//./\\.}\.[0-9]+$" <<<"$published" && [ "$DRY_RUN" != true ]; then
+            skip=true
+            echo "La versión oficial $tag ya está publicada en el fork: nada que hacer." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf 'tag=%s\nskip=%s\n' "$tag" "$skip" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          python-version: "3.14"
+
+      - name: Preparar las pruebas
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          pip install -q uv
+          uv pip install -q --system pytest-homeassistant-custom-component
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch -q upstream main "refs/tags/${{ steps.ver.outputs.tag }}:refs/tags/${{ steps.ver.outputs.tag }}"
+
+      - name: ¿Incluye ya la versión oficial el arreglo?
+        if: steps.ver.outputs.skip != 'true'
+        id: official
+        run: |
+          mkdir "$RUNNER_TEMP/official"
+          git archive "refs/tags/${{ steps.ver.outputs.tag }}" custom_components | tar -x -C "$RUNNER_TEMP/official"
+          cp -r fork_tests "$RUNNER_TEMP/official/"
+          cd "$RUNNER_TEMP/official/fork_tests"
+          if python -m pytest -q -n 4 --tb=no -p no:cacheprovider; then
+            echo "included=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "included=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fusionar y probar
+        if: steps.ver.outputs.skip != 'true' && steps.official.outputs.included == 'false'
+        env:
+          REASON_FILE: ${{ runner.temp }}/reason
+        run: |
+          .github/scripts/merge-upstream.sh "${{ steps.ver.outputs.tag }}"
+          cd fork_tests
+          if ! python -m pytest -q -n 4 --tb=short -p no:cacheprovider; then
+            echo "La fusión con ${{ steps.ver.outputs.tag }} es limpia, pero no pasa las pruebas." > "$REASON_FILE"
+            exit 1
+          fi
+
+      - name: Publicar
+        if: steps.ver.outputs.skip != 'true' && steps.official.outputs.included == 'false' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          gh auth setup-git
+          git push origin HEAD:refs/heads/home
+          git push origin upstream/main:refs/heads/main || echo "::warning::No se pudo actualizar main"
+          notes=$(printf '%s\n' \
+            "Versión oficial [$TAG](https://github.com/$UPSTREAM/releases/tag/$TAG) con los cambios del fork:" \
+            "un grupo apagado durante un bloqueo se puede volver a encender.")
+          gh release create "$TAG.1" -R "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "$TAG.1" --notes "$notes"
+          echo "Publicada la versión $TAG.1" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Avisar de que el arreglo ya es oficial
+        if: steps.official.outputs.included == 'true' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          .github/scripts/notify.sh "La versión oficial $TAG ya incluye el arreglo" \
+            "Las pruebas del fork pasan con la versión oficial **$TAG** sin cambios: se puede volver al repositorio original y retirar el fork. Ejecución: $RUN_URL"
+
+      - name: Avisar del fallo
+        if: failure() && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          reason=$(cat "$RUNNER_TEMP/reason" 2>/dev/null || echo "El workflow ha fallado; revisa el log.")
+          .github/scripts/notify.sh "Fallo al sincronizar con la versión oficial ${TAG:-desconocida}" \
+            "$reason No se ha publicado ninguna versión nueva. Ejecución: $RUN_URL"
