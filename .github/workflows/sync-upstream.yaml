@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: home
           fetch-depth: 0
@@ -58,7 +58,7 @@ jobs:
           fi
           printf 'tag=%s\nskip=%s\n' "$tag" "$skip" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         if: steps.ver.outputs.skip != 'true'
         with:
           python-version: "3.14"
@@ -81,7 +81,7 @@ jobs:
           git archive "refs/tags/${{ steps.ver.outputs.tag }}" custom_components | tar -x -C "$RUNNER_TEMP/official"
           cp -r fork_tests "$RUNNER_TEMP/official/"
           cd "$RUNNER_TEMP/official/fork_tests"
-          if python -m pytest -q -n 4 --tb=no -p no:cacheprovider; then
+          if GITHUB_ACTIONS= python -m pytest -q -n 4 --tb=no -p no:cacheprovider; then
             echo "included=true" >> "$GITHUB_OUTPUT"
           else
             echo "included=false" >> "$GITHUB_OUTPUT"
