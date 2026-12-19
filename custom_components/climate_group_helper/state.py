@@ -693,7 +693,38 @@ class ClimateStateManager(BaseStateManager):
         if self._group.run_state.blocked and kwargs.get(ATTR_HVAC_MODE) == HVACMode.OFF:
             _LOGGER.debug("[%s] Blocked by %s, allowing adopt off command", self._group.entity_id, sorted(self._group.run_state.blocking_sources))
             return True
-        return not self._is_blocked(entity_id)
+        if not self._is_blocked(entity_id):
+            return True
+        return self._undoes_off(kwargs)
+
+    def _undoes_off(self, kwargs: dict[str, Any]) -> bool:
+        """Whether a blocked command switches a group that is off back on.
+
+        An off passes every block and stays in the target, so the command that
+        takes it back has to pass as well — otherwise the group stays off after
+        the block ends. Only the mode passes; the rest of a combined payload
+        (`set_temperature` with a mode) stays blocked.
+        """
+        hvac_mode = kwargs.get(ATTR_HVAC_MODE)
+        if hvac_mode is None or self.target_state.hvac_mode != HVACMode.OFF:
+            return False
+        _LOGGER.debug(
+            "[%s] Blocked by %s, allowing '%s' to undo the off command",
+            self._group.entity_id, sorted(self._group.run_state.blocking_sources), hvac_mode,
+        )
+        kwargs.clear()
+        kwargs[ATTR_HVAC_MODE] = hvac_mode
+        return True
+
+    def update(self, entity_id: str | None = None, **kwargs: Any) -> bool:
+        """Update target_state; let the blocks follow a group switched on under them."""
+        was_off = self.target_state.hvac_mode == HVACMode.OFF
+        if not super().update(entity_id, **kwargs):
+            return False
+        if was_off and self.target_state.hvac_mode != HVACMode.OFF and self._group.run_state.blocked:
+            self._group.window_override_manager.on_group_switched_on()
+            self._group.presence_override_manager.on_group_switched_on()
+        return True
 
 
 class SyncModeStateManager(BaseStateManager):

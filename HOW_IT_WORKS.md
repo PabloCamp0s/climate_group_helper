@@ -61,7 +61,7 @@ The first three are **blocks**. A few things are worth knowing about them:
 
 - **They are enforced, not only started.** A device that deviates is set back to what the block demands — with **Turn Off** that is off, with **Set Temperature** the window or Main Switch temperature. The one exception is a Main Switch set to **Release Devices** (manual control): it sends nothing and corrects nothing.
 - **The schedule keeps running in the background.** A slot change during a block updates the target. The devices get it once the block ends.
-- **Turning the group off always gets through.**
+- **Turning the group off always gets through,** and so does turning it back on: the mode is kept in the target, and the devices get it once the block ends. While nobody is home, they are switched on right away with the away value — unless that switches them off.
 - **When one block ends while another is still active,** the other one takes over, and the target waits until all of them are gone.
 - **A boost does not start during a block**, and a block starting ends a running boost.
 

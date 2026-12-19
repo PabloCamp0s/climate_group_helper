@@ -131,6 +131,7 @@ from .service_call import (
     ClimateCallHandler,
     OverrideCallHandler,
     PresenceCallHandler,
+    PresenceSwitchOnCallHandler,
     ScheduleCallHandler,
     SwitchCallHandler,
     SwitchEnforceCallHandler,
@@ -315,6 +316,7 @@ class ClimateGroupHelper(GroupEntity, ClimateEntity, RestoreEntity):
         self.slot_meta_processor = SlotMetaProcessor(self)
         self.override_call_handler = OverrideCallHandler(self)
         self.presence_call_handler = PresenceCallHandler(self)
+        self.presence_switch_on_call_handler = PresenceSwitchOnCallHandler(self)
         self.schedule_call_handler = ScheduleCallHandler(self)
         self.switch_call_handler = SwitchCallHandler(self)
         self.switch_enforce_call_handler = SwitchEnforceCallHandler(self)
@@ -635,6 +637,7 @@ class ClimateGroupHelper(GroupEntity, ClimateEntity, RestoreEntity):
         await self.climate_call_handler.async_shutdown()
         await self.override_call_handler.async_shutdown()
         await self.presence_call_handler.async_shutdown()
+        await self.presence_switch_on_call_handler.async_shutdown()
         await self.schedule_call_handler.async_shutdown()
         await self.switch_call_handler.async_shutdown()
         await self.switch_enforce_call_handler.async_shutdown()

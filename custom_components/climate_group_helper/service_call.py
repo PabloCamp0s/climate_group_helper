@@ -2326,6 +2326,29 @@ class PresenceCallHandler(BaseServiceCallHandler):
         return self._skip_off_member(state=state, target_value=target_value)
 
 
+class PresenceSwitchOnCallHandler(PresenceCallHandler):
+    """Call handler for a group the user turns on while presence keeps it away.
+
+    Sends the mode together with the away payload. The user asked for the
+    devices to run, so Respect Member Off State does not hold it back.
+    """
+
+    def _block_unsynced_entity(self, attr: str, target_value: Any, state: State) -> bool:  # noqa: ARG002
+        """Reach every member — they are off because the group was."""
+        return False
+
+    def _block_call_attr(self, data: dict[str, Any], attr: str) -> bool:  # noqa: ARG002
+        """Send the away setpoint in every mode, as the away push without a mode does."""
+        return False
+
+    def _is_stale_call(self, call: dict[str, Any]) -> bool:  # noqa: ARG002
+        """Stop once the group is turned off again, or presence no longer decides."""
+        return (
+            self.target_state.hvac_mode == HVACMode.OFF
+            or self._group.run_state.blocking_sources != {"presence"}
+        )
+
+
 class ScheduleCallHandler(BaseServiceCallHandler):
     """Call handler for Schedule operations."""
 

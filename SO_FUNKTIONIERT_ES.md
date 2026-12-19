@@ -61,7 +61,7 @@ Die ersten drei sind **Sperren**. Ein paar Dinge solltest du über sie wissen:
 
 - **Sie werden durchgesetzt, nicht nur ausgelöst.** Ein Gerät, das abweicht, wird auf das zurückgesetzt, was die Sperre verlangt — bei **Ausschalten** ist das „aus“, bei **Temperatur setzen** die Fenster- bzw. Hauptschalter-Temperatur. Die einzige Ausnahme ist ein Hauptschalter mit **Geräte freigeben** (Handbetrieb): Er sendet nichts und korrigiert nichts.
 - **Der Zeitplan läuft im Hintergrund weiter.** Ein Wechsel des Zeitblocks während einer Sperre aktualisiert den Zielzustand. Die Geräte bekommen ihn, sobald die Sperre endet.
-- **Die Gruppe auszuschalten kommt immer durch.**
+- **Die Gruppe auszuschalten kommt immer durch,** sie danach wieder einzuschalten ebenso: Der Modus bleibt im Zielzustand, und die Geräte bekommen ihn, sobald die Sperre endet. Ist niemand zu Hause, gehen sie sofort mit dem Abwesenheitswert an — außer dieser schaltet sie aus.
 - **Endet eine Sperre, während eine andere noch aktiv ist,** übernimmt die andere, und der Zielzustand wartet, bis alle vorbei sind.
 - **Ein Boost startet nicht während einer Sperre**, und eine beginnende Sperre beendet einen laufenden Boost.
 
