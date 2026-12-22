@@ -28,3 +28,13 @@ async def test_member_setpoint_stays_blocked(hass):
     await call(hass, "set_temperature", entity=M[0], temperature=25)
     await sensor(hass, "presence", "on")
     assert_members(hass, "heat", 21.5)
+
+
+async def test_member_on_during_open_window(hass):
+    await setup(hass, window_mode="area_based", window_sensor="binary_sensor.window",
+                window_open_delay=0, window_close_delay=0, window_action="off")
+    await call(hass, "set_hvac_mode", hvac_mode="off")
+    await sensor(hass, "window", "on")
+    await call(hass, "set_hvac_mode", entity=M[0], hvac_mode="heat")
+    await sensor(hass, "window", "off")
+    assert_members(hass, "heat", 21.5)

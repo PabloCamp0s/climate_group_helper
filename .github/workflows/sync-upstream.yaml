@@ -68,6 +68,9 @@ jobs:
         run: |
           pip install -q uv
           uv pip install -q --system pytest-homeassistant-custom-component
+          # Las dependencias de Bluetooth, en las versiones que fija ese Home Assistant.
+          manifest=$(python -c "import homeassistant,pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'components/bluetooth/manifest.json')")
+          jq -r '.requirements[]' "$manifest" | xargs uv pip install -q --system
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream "https://github.com/$UPSTREAM.git"

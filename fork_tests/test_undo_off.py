@@ -93,14 +93,14 @@ async def test_respect_off_does_not_hold_back_the_command(hass, respect):
     assert_members(hass, "heat", 21.5)
 
 
-async def test_combined_setpoint_stays_blocked(hass):
+async def test_combined_setpoint_applies_after_block(hass):
     await setup(hass)
     await sensor(hass, "presence", "off")
     await call(hass, "set_hvac_mode", hvac_mode="off")
     await call(hass, "set_temperature", temperature=25, hvac_mode="heat")
     assert_members(hass, "heat", 19)
     await sensor(hass, "presence", "on")
-    assert_members(hass, "heat", 21.5)
+    assert_members(hass, "heat", 25)
 
 
 async def test_away_action_off(hass):
@@ -173,13 +173,13 @@ async def test_window_over_presence(hass):
     assert_members(hass, "heat", 21.5)
 
 
-async def test_unchanged_mode_and_setpoint_stay_blocked(hass):
+async def test_setpoint_applies_after_block(hass):
     await setup(hass)
     await sensor(hass, "presence", "off")
     await call(hass, "set_temperature", temperature=25)
     assert_members(hass, "heat", 19)
     await sensor(hass, "presence", "on")
-    assert_members(hass, "heat", 21.5)
+    assert_members(hass, "heat", 25)
 
 
 async def test_off_stays_off(hass):
