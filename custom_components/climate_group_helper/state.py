@@ -755,29 +755,6 @@ class SyncModeStateManager(BaseStateManager):
         _LOGGER.debug("[%s] TargetState update from %s blocked by open window (source=%s)", self._group.entity_id, entity_id, self.SOURCE)
         return True
 
-    def _undoes_off(self, kwargs: dict[str, Any]) -> bool:
-        """Whether a member switched on under a block takes back the group's off.
-
-        An off from a member passes every block and stays in the target, so
-        turning a device on again has to pass as well. Only the mode passes.
-        """
-        hvac_mode = kwargs.get(ATTR_HVAC_MODE)
-        if hvac_mode in (None, HVACMode.OFF) or self.target_state.hvac_mode != HVACMode.OFF:
-            return False
-        kwargs.clear()
-        kwargs[ATTR_HVAC_MODE] = hvac_mode
-        return True
-
-    def update(self, entity_id: str | None = None, **kwargs: Any) -> bool:
-        """Update target_state; let the blocks follow a group switched on under them."""
-        was_off = self.target_state.hvac_mode == HVACMode.OFF
-        if not super().update(entity_id, **kwargs):
-            return False
-        if was_off and self.target_state.hvac_mode not in (None, HVACMode.OFF) and self._group.run_state.blocked:
-            self._group.window_override_manager.on_group_target_changed()
-            self._group.presence_override_manager.on_group_switched_on()
-        return True
-
     def _filter_update(self, entity_id: str | None, kwargs: dict[str, Any]) -> bool:
         """Apply sync-mode specific filters."""
         if entity_id and entity_id in self._group.run_state.isolated_members:
@@ -787,9 +764,9 @@ class SyncModeStateManager(BaseStateManager):
             )
             return False
 
-        # 1. Blocking Mode Filter: only the mode that undoes an off passes
+        # 1. Blocking Mode Filter
         if self._is_blocked(entity_id):
-            return self._undoes_off(kwargs)
+            return False
 
         # 2. Partial Sync Filter (Last Man Standing)
         return self._check_partial_sync(entity_id, kwargs)
