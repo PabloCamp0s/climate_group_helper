@@ -40,14 +40,16 @@ jobs:
           tag=$(gh release view -R "$official" --json tagName -q .tagName)
           [[ "$tag" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
           git remote add upstream "https://github.com/$official.git"
-          git fetch upstream main "refs/tags/$tag:refs/tags/$tag"
+          # Referencia aparte: el fork tiene su propia etiqueta con el mismo nombre
+          ref="refs/upstream-tags/$tag"
+          git fetch --no-tags upstream main "+refs/tags/$tag:$ref"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "La versión $tag ya está publicada."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout "refs/tags/$tag" -- custom_components
+          git checkout "$ref" -- custom_components
           python3 - "$tag" <<'CHECK'
           import json
           import sys
@@ -57,7 +59,7 @@ jobs:
               raise SystemExit("La versión del manifest no coincide con upstream")
           CHECK
           git add custom_components
-          git diff --exit-code --cached "refs/tags/$tag" -- custom_components
+          git diff --exit-code --cached "$ref" -- custom_components
           if [ "$DRY_RUN" = true ]; then
             echo "Simulación correcta para $tag; no se publica."
             exit 0
@@ -67,7 +69,7 @@ jobs:
           fi
           gh auth setup-git
           git push origin HEAD:refs/heads/home
-          git push origin "refs/tags/$tag:refs/heads/main" || echo "Aviso: no se pudo actualizar main."
+          git push origin "$ref^{commit}:refs/heads/main" || echo "Aviso: no se pudo actualizar main."
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "$tag" --notes "Código y versión idénticos a la release oficial $tag de $official."
 
       - name: Avisar si falla
